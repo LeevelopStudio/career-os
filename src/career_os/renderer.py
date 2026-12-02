@@ -35,7 +35,22 @@ def render_resume_html(documents: dict[str, Any], profile_id: str | None = None)
 
 def _write_pdf(documents: dict[str, Any], output: Path, profile_id: str | None) -> None:
     from .classic_pdf import write_classic_pdf
-    write_classic_pdf(_context(documents, profile_id), output)
+    ctx = _context(documents, profile_id)
+    ctx["profile"] = dict(ctx["profile"])
+    root = documents.get("_root")
+    if root and not ctx["profile"].get("summary"):
+        summary_path = Path(root) / "content" / "professional-summary.md"
+        if summary_path.is_file():
+            # Use only the summary body, excluding internal positioning/writing rules.
+            lines = summary_path.read_text(encoding="utf-8").splitlines()
+            body = []
+            for line in lines:
+                if line.startswith("## "):
+                    break
+                if not line.startswith("#"):
+                    body.append(line)
+            ctx["profile"]["summary"] = " ".join(line.strip() for line in body if line.strip())
+    write_classic_pdf(ctx, output)
 
 
 def _write_docx(documents: dict[str, Any], output: Path, profile_id: str | None) -> None:
