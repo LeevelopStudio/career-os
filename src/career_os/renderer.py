@@ -20,8 +20,13 @@ def _environment() -> Environment:
 
 
 def _context(documents: dict[str, Any], profile_id: str | None) -> dict[str, Any]:
+    selection = documents.get("_resume_selection", {})
+    profile_id = profile_id or selection.get("profile_id")
     experiences = select_experiences(documents, profile_id)
-    return {"profile": documents.get("profile", {}).get("profile", {}), "target": documents.get("target_profiles", {}).get(profile_id, {}) if profile_id else {}, "experiences": experiences, "education": documents.get("education", {}).get("education", []), "certifications": documents.get("certifications", {}).get("certifications", []), "languages": documents.get("languages", {}).get("languages", []), "skills": selected_skills(documents, experiences, profile_id)}
+    skills = selected_skills(documents, experiences, profile_id)
+    matched = selection.get("matched_skills", [])
+    skills = [s for s in matched if s in skills] + [s for s in skills if s not in matched]
+    return {"profile": documents.get("profile", {}).get("profile", {}), "target": documents.get("target_profiles", {}).get(profile_id, {}) if profile_id else {}, "experiences": experiences, "education": documents.get("education", {}).get("education", []), "certifications": documents.get("certifications", {}).get("certifications", []), "languages": documents.get("languages", {}).get("languages", []), "skills": skills}
 
 
 def render_resume_markdown(documents: dict[str, Any], profile_id: str | None = None) -> str:
@@ -34,22 +39,23 @@ def render_resume_html(documents: dict[str, Any], profile_id: str | None = None)
 
 
 def _write_pdf(documents: dict[str, Any], output: Path, profile_id: str | None) -> None:
-    ctx = _context(documents, profile_id); styles = getSampleStyleSheet()
-    story = [Paragraph(ctx["profile"]["full_name"], styles["Title"])]
-    if ctx["profile"].get("headline"): story += [Paragraph(ctx["profile"]["headline"], styles["Normal"]), Spacer(1, 4*mm)]
-    story.append(Paragraph("Professional Experience", styles["Heading2"]))
-    for item in ctx["experiences"]:
-        story.append(Paragraph(f'{item["role"]} — {item["company"]}', styles["Heading3"]))
-        end = "Present" if item.get("current") else item["dates"].get("end", "")
-        story.append(Paragraph(f'{item["dates"]["start"]} – {end}', styles["Normal"]))
-        bullets=[ListItem(Paragraph(v, styles["BodyText"])) for v in item.get("highlights", [])]
-        if bullets: story.append(ListFlowable(bullets, bulletType="bullet", leftIndent=12))
-    if ctx["skills"]: story += [Paragraph("Core Skills", styles["Heading2"]), Paragraph(", ".join(ctx["skills"]), styles["BodyText"])]
-    if ctx["education"]:
-        story.append(Paragraph("Education", styles["Heading2"]))
-        for item in ctx["education"]: story.append(Paragraph(f'{item["degree"]} — {item["institution"]}', styles["BodyText"]))
-    output.parent.mkdir(parents=True, exist_ok=True)
-    SimpleDocTemplate(str(output), pagesize=A4, rightMargin=14*mm, leftMargin=14*mm, topMargin=12*mm, bottomMargin=12*mm).build(story)
+    from .classic_pdf import write_classic_pdf
+    ctx = _context(documents, profile_id)
+    ctx["profile"] = dict(ctx["profile"])
+    root = documents.get("_root")
+    if root and not ctx["profile"].get("summary"):
+        summary_path = Path(root) / "content" / "professional-summary.md"
+        if summary_path.is_file():
+            # Use only the summary body, excluding internal positioning/writing rules.
+            lines = summary_path.read_text(encoding="utf-8").splitlines()
+            body = []
+            for line in lines:
+                if line.startswith("## "):
+                    break
+                if not line.startswith("#"):
+                    body.append(line)
+            ctx["profile"]["summary"] = " ".join(line.strip() for line in body if line.strip())
+    write_classic_pdf(ctx, output)
 
 
 def _write_docx(documents: dict[str, Any], output: Path, profile_id: str | None) -> None:
