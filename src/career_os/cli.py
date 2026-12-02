@@ -30,15 +30,21 @@ def build_command(root:Path,output:Path,profile:str|None,format:str|None,job:Pat
     try: documents,issues=_load_validated(root)
     except CareerLoadError as exc: print(f"✗ {exc}",file=sys.stderr); return 2
     if issues: _print_issues(issues); return 1
+    if report is not None and job is None:
+        print('✗ --report requires --job',file=sys.stderr); return 2
     if job is not None:
         if not job.is_file():
             print(f'✗ Missing job description: {job}',file=sys.stderr); return 2
         if profile and profile not in documents.get('target_profiles', {}):
             print(f'✗ Unknown target profile: {profile}',file=sys.stderr); return 2
         documents,selection=compose_targeted_resume(documents,job.read_text(encoding='utf-8'),profile)
+        if report and report.resolve() in {output.resolve(), job.resolve()}:
+            print('✗ Report path must differ from output and job paths',file=sys.stderr); return 2
+        if output.resolve() == job.resolve():
+            print('✗ Output path must differ from job path',file=sys.stderr); return 2
         if report:
             report.parent.mkdir(parents=True,exist_ok=True)
-            report.write_text(json.dumps(selection,indent=2,ensure_ascii=False)+'\\n',encoding='utf-8')
+            report.write_text(json.dumps(selection,indent=2,ensure_ascii=False)+'\n',encoding='utf-8')
     try: generated=write_resume(documents,output,profile_id=profile,format=format)
     except ValueError as exc: print(f"✗ {exc}",file=sys.stderr); return 2
     print(f"✓ Generated {generated}"); return 0
