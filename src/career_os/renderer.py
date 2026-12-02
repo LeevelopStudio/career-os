@@ -34,22 +34,8 @@ def render_resume_html(documents: dict[str, Any], profile_id: str | None = None)
 
 
 def _write_pdf(documents: dict[str, Any], output: Path, profile_id: str | None) -> None:
-    ctx = _context(documents, profile_id); styles = getSampleStyleSheet()
-    story = [Paragraph(ctx["profile"]["full_name"], styles["Title"])]
-    if ctx["profile"].get("headline"): story += [Paragraph(ctx["profile"]["headline"], styles["Normal"]), Spacer(1, 4*mm)]
-    story.append(Paragraph("Professional Experience", styles["Heading2"]))
-    for item in ctx["experiences"]:
-        story.append(Paragraph(f'{item["role"]} — {item["company"]}', styles["Heading3"]))
-        end = "Present" if item.get("current") else item["dates"].get("end", "")
-        story.append(Paragraph(f'{item["dates"]["start"]} – {end}', styles["Normal"]))
-        bullets=[ListItem(Paragraph(v, styles["BodyText"])) for v in item.get("highlights", [])]
-        if bullets: story.append(ListFlowable(bullets, bulletType="bullet", leftIndent=12))
-    if ctx["skills"]: story += [Paragraph("Core Skills", styles["Heading2"]), Paragraph(", ".join(ctx["skills"]), styles["BodyText"])]
-    if ctx["education"]:
-        story.append(Paragraph("Education", styles["Heading2"]))
-        for item in ctx["education"]: story.append(Paragraph(f'{item["degree"]} — {item["institution"]}', styles["BodyText"]))
-    output.parent.mkdir(parents=True, exist_ok=True)
-    SimpleDocTemplate(str(output), pagesize=A4, rightMargin=14*mm, leftMargin=14*mm, topMargin=12*mm, bottomMargin=12*mm).build(story)
+    from .classic_pdf import write_classic_pdf
+    write_classic_pdf(_context(documents, profile_id), output)
 
 
 def _write_docx(documents: dict[str, Any], output: Path, profile_id: str | None) -> None:
