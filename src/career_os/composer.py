@@ -22,7 +22,21 @@ def compose_targeted_resume(
         raise ValueError("max_highlights must be at least 1")
     result = deepcopy(documents)
     analysis = analyze_job(documents, job_description)
+    matched = [item.skill for item in analysis.matched]
+    if profile_id is None and matched:
+        profiles = documents.get("target_profiles", {})
+        def weight(key):
+            emphasis = profiles[key].get("emphasis", {})
+            return sum(3 if s in emphasis.get("primary", []) else 1 if s in emphasis.get("secondary", []) else 0 for s in matched)
+        if profiles:
+            best = max(sorted(profiles), key=weight)
+            if weight(best):
+                profile_id = best
     ranked = rank_achievements(documents, analysis, profile_id)
+    result["_resume_selection"] = {"profile_id": profile_id, "matched_skills": matched}
+    profile = result.get("profile", {}).get("profile", {})
+    if matched and profile:
+        profile["summary"] = "Professional experience includes " + ", ".join(matched) + "."
     by_experience: dict[str, list[Any]] = {}
     for achievement in ranked:
         by_experience.setdefault(achievement.experience_id, []).append(achievement)
@@ -48,6 +62,8 @@ def compose_targeted_resume(
             "fallback": not bool(ranked_for_experience),
         })
     report = {
+        "profile_id": profile_id,
+        "matched_skills": matched,
         "coverage": round(analysis.coverage, 4),
         "detected_requirements": [item.skill for item in analysis.requirements],
         "missing_evidence": [item.skill for item in analysis.missing],
