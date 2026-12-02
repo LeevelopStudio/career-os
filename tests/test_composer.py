@@ -50,3 +50,22 @@ def test_composer_without_detected_requirements_keeps_existing_claims():
     result, report = compose_targeted_resume(source, "Unknown vacancy requirements.", max_highlights=2)
     assert result["experience"]["experiences"][0]["highlights"] == source["experience"]["experiences"][0]["highlights"][:2]
     assert report["detected_requirements"] == []
+
+
+def test_auto_profile_and_summary_use_only_matched_evidence():
+    source = _documents()
+    source["profile"] = {"profile": {"full_name": "Example Engineer", "summary": "Original summary"}}
+    source["target_profiles"]["backend"] = {"emphasis": {"primary": ["Java"]}}
+    result, report = compose_targeted_resume(source, "AWS and Kubernetes.")
+    assert report["profile_id"] == "platform"
+    assert report["matched_skills"] == ["AWS"]
+    assert result["profile"]["profile"]["summary"] == "Professional experience includes AWS."
+    assert source["profile"]["profile"]["summary"] == "Original summary"
+    assert report["missing_evidence"] == ["Kubernetes"]
+
+
+def test_explicit_profile_overrides_automatic_selection():
+    source = _documents()
+    source["target_profiles"]["backend"] = {"emphasis": {"primary": ["Java"]}}
+    _, report = compose_targeted_resume(source, "AWS", "backend")
+    assert report["profile_id"] == "backend"
