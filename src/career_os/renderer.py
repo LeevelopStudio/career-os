@@ -20,8 +20,13 @@ def _environment() -> Environment:
 
 
 def _context(documents: dict[str, Any], profile_id: str | None) -> dict[str, Any]:
+    selection = documents.get("_resume_selection", {})
+    profile_id = profile_id or selection.get("profile_id")
     experiences = select_experiences(documents, profile_id)
-    return {"profile": documents.get("profile", {}).get("profile", {}), "target": documents.get("target_profiles", {}).get(profile_id, {}) if profile_id else {}, "experiences": experiences, "education": documents.get("education", {}).get("education", []), "certifications": documents.get("certifications", {}).get("certifications", []), "languages": documents.get("languages", {}).get("languages", []), "skills": selected_skills(documents, experiences, profile_id)}
+    skills = selected_skills(documents, experiences, profile_id)
+    matched = selection.get("matched_skills", [])
+    skills = [s for s in matched if s in skills] + [s for s in skills if s not in matched]
+    return {"profile": documents.get("profile", {}).get("profile", {}), "target": documents.get("target_profiles", {}).get(profile_id, {}) if profile_id else {}, "experiences": experiences, "education": documents.get("education", {}).get("education", []), "certifications": documents.get("certifications", {}).get("certifications", []), "languages": documents.get("languages", {}).get("languages", []), "skills": skills}
 
 
 def render_resume_markdown(documents: dict[str, Any], profile_id: str | None = None) -> str:
