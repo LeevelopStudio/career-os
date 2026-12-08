@@ -6,6 +6,7 @@ import sys
 from .intelligence import analysis_as_dict, analyze_job
 from .achievements import rank_achievements
 from .composer import compose_targeted_resume
+from .application import build_application
 from .cover_letter import compose_cover_letter, write_cover_letter_pdf
 from .loader import CareerLoadError, load_career
 from .renderer import write_resume
@@ -114,10 +115,35 @@ def cover_letter_command(args):
         return 2
 
 
+def apply_command(args):
+    try:
+        documents, issues = _load_validated(args.root)
+        if issues:
+            _print_issues(issues)
+            return 1
+        if args.profile and args.profile not in documents.get("target_profiles", {}):
+            raise ValueError("Unknown target profile")
+        report = build_application(documents, args.job.read_text(encoding="utf-8"), args.company, args.role, args.output, args.profile)
+        print(f"✓ Generated application: {args.output}")
+        for warning in report["warnings"]:
+            print(f"Warning: {warning}")
+        return 0
+    except (CareerLoadError, ValueError, OSError) as exc:
+        print(f"✗ {exc}", file=sys.stderr)
+        return 2
+
+
 def _parser():
     parser=argparse.ArgumentParser(prog="career",description="CareerOS command-line interface"); sub=parser.add_subparsers(dest="command",required=True)
     v=sub.add_parser("validate",help="Validate CareerOS source data"); v.add_argument("--root",default=".",type=Path)
     b=sub.add_parser("build",help="Generate career artifacts"); b.add_argument("artifact",choices=["resume"]); b.add_argument("--root",default=".",type=Path); b.add_argument("--profile"); b.add_argument("--format",choices=["md","html","pdf","docx"]); b.add_argument("--output",default=Path("generated/resume-ats-en.md"),type=Path); b.add_argument("--job",type=Path,help="Tailor resume using verified evidence for this vacancy"); b.add_argument("--report",type=Path,help="Write a JSON selection and evidence report")
+    apply = sub.add_parser("apply", help="Prepare a local application package; never submit it")
+    apply.add_argument("--root", type=Path, default=Path("."))
+    apply.add_argument("--job", type=Path, required=True)
+    apply.add_argument("--company", required=True)
+    apply.add_argument("--role", required=True)
+    apply.add_argument("--output", type=Path, required=True)
+    apply.add_argument("--profile")
     letter = sub.add_parser("cover-letter", help="Generate an evidence-grounded PDF cover letter")
     letter.add_argument("--root", type=Path, default=Path("."))
     letter.add_argument("--job", type=Path, required=True)
@@ -138,6 +164,7 @@ def _parser():
 
 def main():
     args=_parser().parse_args()
+    if args.command=="apply": raise SystemExit(apply_command(args))
     if args.command=="cover-letter": raise SystemExit(cover_letter_command(args))
     if args.command=="validate": raise SystemExit(validate_command(args.root))
     if args.command=="build": raise SystemExit(build_command(args.root,args.output,args.profile,args.format,args.job,args.report))
